@@ -107,8 +107,9 @@ flowchart LR
     S -->|refused| F[("Log failed")] --> M["Alert manager in Slack or email"]
   end
   subgraph W2["2. Replies and link taps"]
-    I["Inbound SMS"] --> K{"STOP, YES or BOOK, other"}
+    I["Inbound SMS"] --> K{"STOP, START, YES or BOOK, other"}
     K -->|STOP or OPT OUT| O[("Opt out list, checked before every send")]
+    K -->|START| OI[("Off the opt out list")]
     K -->|YES or BOOK| BL["Send the booking link again"]
     K -->|anything else| MA["Alert manager"]
     T["Tap on tracked link"] --> TC[("Count the first tap")] --> RD["Redirect to booking page"]
@@ -121,7 +122,7 @@ flowchart LR
 | File | What it does |
 |---|---|
 | [workflows/01-missed-call-capture.json](workflows/01-missed-call-capture.json) | Twilio status callback in. Normalises the number, claims the call, applies the rules, sends or queues one SMS, logs everything. Releases the quiet hours queue every 15 minutes from 08:00. |
-| [workflows/02-replies-and-clicks.json](workflows/02-replies-and-clicks.json) | Inbound SMS in. STOP opts out, YES or BOOK gets the link again, anything else alerts the manager. Also counts taps on the tracked booking link and redirects. |
+| [workflows/02-replies-and-clicks.json](workflows/02-replies-and-clicks.json) | Inbound SMS in. STOP opts out, START opts back in, YES or BOOK gets the link again, anything else alerts the manager. Also counts taps on the tracked booking link and redirects. |
 | [workflows/03-daily-report.json](workflows/03-daily-report.json) | At 08:00 posts yesterday's numbers to Slack and email, then applies the retention rule. |
 | [sql/](sql/) | Every query the Postgres nodes run, one file each. |
 | [src/](src/) | The logic of every Code node, in TypeScript with tests. `npm run build` writes it into the workflow JSON. |
@@ -167,6 +168,7 @@ Tip: in the Twilio console, limit Messaging geo permissions to South Africa. The
 | Number outside the allowed countries | Logged, not texted |
 | Number on the opt out list | Never texted. Checked again at the 08:00 release |
 | Reply STOP, UNSUBSCRIBE or OPT OUT (anywhere), or CANCEL, END or QUIT (whole message) | Opt out list. No further texts, not even a confirmation |
+| Reply START or UNSTOP (whole message) | Off the opt out list, so the next missed call is texted. Twilio sends its own confirmation, the kit sends none |
 | Reply YES or BOOK | The booking link again, with the same tracking token |
 | YES or BOOK from an opted out number | No text. The manager is told and can phone them |
 | Any other reply | Sent to the manager in Slack or email |
@@ -228,7 +230,7 @@ The answer key in [scenarios/harbour-slice-day.ts](scenarios/harbour-slice-day.t
 This is not legal advice. It is how the kit is built, so you can check it against your own advice.
 
 - **Consent and purpose.** The customer phoned you. The kit sends one reply about that call, with a way to book. It does not add anyone to a marketing list. If you put promotions in the text, it becomes direct marketing, and POPIA section 69 sets stricter rules for that. Mention the text back in your privacy notice.
-- **Opt out.** Every text says "Reply STOP to opt out". STOP, UNSUBSCRIBE and OPT OUT count anywhere in a reply. The number goes on a permanent opt out list, checked before every send: live texts, texts released at 08:00 and YES replies. No confirmation text is sent. Only remove a number by hand, at that person's request.
+- **Opt out.** Every text says "Reply STOP to opt out". STOP, UNSUBSCRIBE and OPT OUT count anywhere in a reply. The number goes on a permanent opt out list, checked before every send: live texts, texts released at 08:00 and YES replies. No confirmation text is sent. The customer can text START or UNSTOP to come off the list, and both replies stay in `hs_sms_replies` as the record. The daily report's opt out count only counts numbers still on the list. Otherwise only remove a number by hand, at that person's request.
 - **Quiet hours.** No texts from 21:00 to 08:00 Africa/Johannesburg. Calls in that window wait until 08:00, and anything older than 16 hours is dropped. Both are in the Config node. If your texts carry promotions, check the Consumer Protection Act rules on contact times, which can be stricter.
 - **Data kept.** In your Postgres only:
 
@@ -252,7 +254,6 @@ This is not legal advice. It is how the kit is built, so you can check it agains
 
 - Check Twilio's `X-Twilio-Signature` header as a second lock on the webhooks.
 - Add an n8n Error Workflow so a crash outside the handled paths also alerts the manager.
-- Let a customer text START to opt back in, with a confirmation.
 - Run the e2e on n8n 1.x in CI.
 - A small dashboard over the three tables, for owners who do not use Slack.
 
