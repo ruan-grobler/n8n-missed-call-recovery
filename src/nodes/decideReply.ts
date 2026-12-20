@@ -16,7 +16,8 @@ export interface DecideReplyOut {
   now_iso: string;
 }
 
-const asIntent = (value: unknown): ReplyIntent => (value === 'opt_out' || value === 'book' ? value : 'other');
+const asIntent = (value: unknown): ReplyIntent =>
+  (value === 'opt_out' || value === 'opt_in' || value === 'book' ? value : 'other');
 
 // The link goes back with the caller's own tracking token when the kit texted them before,
 // so a tap after "YES" still counts against that missed call.

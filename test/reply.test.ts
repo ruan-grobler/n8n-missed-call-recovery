@@ -16,6 +16,11 @@ describe('classifyReply', () => {
     ['Quit.', 'opt_out'],
     ['remove me', 'opt_out'],
     ['YES STOP', 'opt_out'],
+    ['START', 'opt_in'],
+    ['start.', 'opt_in'],
+    ['Unstop', 'opt_in'],
+    ['STOP START', 'opt_out'],
+    ['What time do you start?', 'other'],
     ['YES', 'book'],
     ['yes please', 'book'],
     ['Y', 'book'],
@@ -36,6 +41,7 @@ describe('classifyReply', () => {
   it('trusts Twilio when its own opt out handling flagged the message', () => {
     expect(classifyReply('anything at all', 'STOP')).toBe('opt_out');
     expect(classifyReply('YES', 'START')).toBe('book');
+    expect(classifyReply('START', 'START')).toBe('opt_in');
   });
 });
 
@@ -48,6 +54,12 @@ describe('decideReplyAction', () => {
     expect(decideReplyAction({ is_new: true, opted_out_before: false }, 'opt_out')).toBe('opted_out');
     expect(decideReplyAction({ is_new: true, opted_out_before: false }, 'book')).toBe('link_sent');
     expect(decideReplyAction({ is_new: true, opted_out_before: false }, 'other')).toBe('manager_alerted');
+  });
+
+  it('opts back in without sending a confirmation of its own', () => {
+    expect(decideReplyAction({ is_new: true, opted_out_before: true }, 'opt_in')).toBe('opted_in');
+    expect(decideReplyAction({ is_new: true, opted_out_before: false }, 'opt_in')).toBe('opted_in');
+    expect(decideReplyAction({ is_new: false, opted_out_before: true }, 'opt_in')).toBe('duplicate');
   });
 
   it('never texts an opted out number that asks for the link', () => {

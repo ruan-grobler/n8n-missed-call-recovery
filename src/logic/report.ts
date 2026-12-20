@@ -32,6 +32,7 @@ export interface ReportCounts {
   replies: number;
   repliesBook: number;
   repliesOptOut: number;
+  repliesOptIn: number;
   repliesOther: number;
   bookingsClicked: number;
   optOuts: number;
@@ -84,6 +85,7 @@ export const countReport = (data: ReportData, window: ReportWindow): ReportCount
     replies: replies.length,
     repliesBook: replies.filter((reply) => reply.intent === 'book').length,
     repliesOptOut: replies.filter((reply) => reply.intent === 'opt_out').length,
+    repliesOptIn: replies.filter((reply) => reply.intent === 'opt_in').length,
     repliesOther: replies.filter((reply) => reply.intent === 'other').length,
     bookingsClicked: data.calls.filter((call) => inWindow(call.clicked_at)).length,
     optOuts: Number(data.opt_outs ?? 0),
@@ -127,7 +129,7 @@ export const buildDailyReport = (
     `Texts sent: ${counts.textsSent} (${plural(counts.missedCallTexts, 'missed call text', 'missed call texts')}, `
       + `${plural(counts.bookingLinksResent, 'booking link', 'booking links')} on request)`,
     `Replies: ${counts.replies} (${counts.repliesBook} YES or BOOK, ${counts.repliesOptOut} opt out, `
-      + `${counts.repliesOther} other)`,
+      + `${counts.repliesOptIn > 0 ? `${counts.repliesOptIn} START, ` : ''}${counts.repliesOther} other)`,
     `Bookings clicked: ${counts.bookingsClicked}`,
     `Opt outs: ${counts.optOuts}`,
     '',

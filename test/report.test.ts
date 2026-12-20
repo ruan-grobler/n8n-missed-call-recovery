@@ -64,6 +64,17 @@ describe('buildDailyReport', () => {
     expect(report.text).not.toMatch(/\+27/);
   });
 
+  it('counts START replies only when there are some, so the parts add up', () => {
+    const replies = [
+      { intent: 'opt_out', action: 'opted_out', received_at: t('2026-10-16T12:10:00+02:00') },
+      { intent: 'opt_in', action: 'opted_in', received_at: t('2026-10-16T13:10:00+02:00') },
+    ];
+    const report = buildDailyReport({ calls: [], replies, opt_outs: 0 }, window, 'Harbour Slice', '08:00');
+    expect(report.text).toContain('Replies: 2 (0 YES or BOOK, 1 opt out, 1 START, 0 other)');
+    const quiet = buildDailyReport({ calls: [], replies: replies.slice(0, 1), opt_outs: 1 }, window, 'Harbour Slice', '08:00');
+    expect(quiet.text).toContain('Replies: 1 (0 YES or BOOK, 1 opt out, 0 other)');
+  });
+
   it('handles a quiet day', () => {
     const report = buildDailyReport({ calls: [], replies: [], opt_outs: null }, window, 'Harbour Slice', '08:00');
     expect(report.counts.missedCalls).toBe(0);

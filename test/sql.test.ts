@@ -1,5 +1,7 @@
 // Integration tests for the SQL files, run on PGlite (Postgres compiled to WebAssembly).
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { PGlite } from '@electric-sql/pglite';
+import { readSql } from '../src/build/workflows.ts';
 import { createPgliteRunner } from '../src/sim/engine.ts';
 import type { SqlRunner } from '../src/sim/engine.ts';
 
@@ -99,6 +101,22 @@ describe('record-reply.sql and set-reply-action.sql', () => {
     expect(later).toMatchObject({ is_new: true, opted_out_before: true });
   });
 
+  it('takes a number off the opt out list when it texts START, once', async () => {
+    await reply('SM1', '+27000000001', 'opt_out');
+    const [back] = await reply('SM2', '+27000000001', 'opt_in');
+    const [again] = await reply('SM2', '+27000000001', 'opt_in');
+    expect(back).toMatchObject({ is_new: true, opted_out_before: true, opted_in_now: true });
+    expect(again).toMatchObject({ is_new: false, opted_out_before: false, opted_in_now: false });
+    expect((await claim('CA1', '+27000000001', '12:30'))[0]?.opted_out).toBe(false);
+    const stored = await db.query("SELECT intent FROM hs_sms_replies WHERE from_e164 = '+27000000001' ORDER BY received_at, message_sid");
+    expect(stored.map((row) => row.intent)).toEqual(['opt_out', 'opt_in']);
+  });
+
+  it('ignores START from a number that never opted out', async () => {
+    const [row] = await reply('SM1', '+27000000002', 'opt_in');
+    expect(row).toMatchObject({ is_new: true, opted_out_before: false, opted_in_now: false });
+  });
+
   it('returns the link token of the last text that number received', async () => {
     await claim('CA1', '+27000000005', '12:00');
     const [sent] = await db.run('set-call-outcome.sql', ['CA1', 'sent', null, at('12:00'), 'SM9', null]);
@@ -114,6 +132,25 @@ describe('record-reply.sql and set-reply-action.sql', () => {
     expect((await db.run('set-reply-action.sql', ['SM5', 'link_sent', null]))[0]).toMatchObject({ action: 'link_sent', detail: null });
     expect((await db.run('set-reply-action.sql', ['SM5', 'link_failed', 'Twilio error 30003']))[0])
       .toMatchObject({ action: 'link_failed', detail: 'Twilio error 30003', from_e164: '+27000000007' });
+  });
+});
+
+describe('schema.sql', () => {
+  it('upgrades the reply checks on tables made by an older version', async () => {
+    const old = new PGlite();
+    await old.exec(`CREATE TABLE hs_sms_replies (
+      message_sid text PRIMARY KEY, from_e164 text,
+      intent text NOT NULL CHECK (intent IN ('opt_out', 'book', 'other')),
+      action text NOT NULL DEFAULT 'pending' CHECK (action IN (
+        'pending', 'opted_out', 'link_sent', 'link_failed', 'blocked_opted_out', 'manager_alerted')),
+      detail text, received_at timestamptz NOT NULL)`);
+    const insert = "INSERT INTO hs_sms_replies (message_sid, intent, action, received_at) VALUES ('SM1', 'opt_in', 'opted_in', now())";
+    await expect(old.query(insert)).rejects.toThrow();
+    await old.exec(readSql('schema.sql'));
+    await old.exec(readSql('schema.sql'));
+    await old.query(insert);
+    expect((await old.query('SELECT action FROM hs_sms_replies')).rows).toEqual([{ action: 'opted_in' }]);
+    await old.close();
   });
 });
 

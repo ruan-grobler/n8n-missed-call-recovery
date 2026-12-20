@@ -358,6 +358,7 @@ export const buildCaptureWorkflow = (config: KitConfig): N8nWorkflow => {
 const REPLIES_NOTE = `## 2. Replies and booking link clicks
 **SMS reply** (Twilio Messaging, "A message comes in"):
 - **STOP**, **UNSUBSCRIBE** or **OPT OUT** anywhere in the text, or CANCEL, END or QUIT as the whole text: the number goes on the opt out list. No more texts, not even a confirmation.
+- **START** or **UNSTOP** as the whole text: the number comes off the opt out list, so later missed calls are texted again. Twilio sends its own START confirmation, so the kit sends none.
 - **YES** or **BOOK**: the booking link goes back, with the same tracked link. An opted out number is never texted; the manager is told instead.
 - Anything else: the manager gets the message in Slack or email.
 

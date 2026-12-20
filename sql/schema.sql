@@ -33,11 +33,19 @@ CREATE TABLE IF NOT EXISTS hs_opt_outs (
 CREATE TABLE IF NOT EXISTS hs_sms_replies (
   message_sid  text PRIMARY KEY,
   from_e164    text,
-  intent       text NOT NULL CHECK (intent IN ('opt_out', 'book', 'other')),
+  intent       text NOT NULL CHECK (intent IN ('opt_out', 'opt_in', 'book', 'other')),
   action       text NOT NULL DEFAULT 'pending' CHECK (action IN (
-                 'pending', 'opted_out', 'link_sent', 'link_failed', 'blocked_opted_out', 'manager_alerted')),
+                 'pending', 'opted_out', 'opted_in', 'link_sent', 'link_failed', 'blocked_opted_out', 'manager_alerted')),
   detail       text,
   received_at  timestamptz NOT NULL
 );
+
+-- Tables made by an older version keep their old checks, so replace them with the current lists.
+ALTER TABLE hs_sms_replies DROP CONSTRAINT IF EXISTS hs_sms_replies_intent_check;
+ALTER TABLE hs_sms_replies ADD CONSTRAINT hs_sms_replies_intent_check
+  CHECK (intent IN ('opt_out', 'opt_in', 'book', 'other'));
+ALTER TABLE hs_sms_replies DROP CONSTRAINT IF EXISTS hs_sms_replies_action_check;
+ALTER TABLE hs_sms_replies ADD CONSTRAINT hs_sms_replies_action_check
+  CHECK (action IN ('pending', 'opted_out', 'opted_in', 'link_sent', 'link_failed', 'blocked_opted_out', 'manager_alerted'));
 
 CREATE INDEX IF NOT EXISTS hs_sms_replies_received_idx ON hs_sms_replies (received_at);
